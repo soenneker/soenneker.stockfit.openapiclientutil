@@ -46,7 +46,33 @@ jobs:
           dotnet-version: 11.0.100
 
       - name: Restore tests
-        run: dotnet restore test/Soenneker.StockFit.OpenApiClientUtil.Tests/Soenneker.StockFit.OpenApiClientUtil.Tests.csproj --verbosity minimal
+        shell: bash
+        env:
+          NuGetPackageSourceCredentials_GitHub: "Username=soenneker;Password=${{ secrets.GH__TOKEN }};ValidAuthenticationTypes=Basic"
+        run: |
+          project="test/Soenneker.StockFit.OpenApiClientUtil.Tests/Soenneker.StockFit.OpenApiClientUtil.Tests.csproj"
+          if dotnet restore "$project" --verbosity minimal; then
+            exit 0
+          fi
+
+          # Suite libraries can reach GitHub Packages before NuGet.org indexes them.
+          cat > "$RUNNER_TEMP/suite.config" <<'XML'
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="GitHub" value="https://nuget.pkg.github.com/soenneker/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              <packageSource key="GitHub">
+                <package pattern="Soenneker.StockFit.OpenApiClient" />
+                <package pattern="Soenneker.StockFit.HttpClients" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          XML
+          dotnet restore "$project" --configfile "$RUNNER_TEMP/suite.config" --verbosity minimal
 
       - name: Build tests
         run: dotnet build test/Soenneker.StockFit.OpenApiClientUtil.Tests/Soenneker.StockFit.OpenApiClientUtil.Tests.csproj --configuration Release --no-restore --verbosity minimal
